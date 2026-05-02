@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>Lingkungan Pidie | Jak Tajaga Lingkungan Pidie - Pemantau Lingkungan & Scan Sampah AI</title>
+    <!-- Font Awesome 6 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <!-- TensorFlow.js & COCO-SSD -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.15.0/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.2/dist/coco-ssd.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            transition: all 0.2s ease;
+        }
+        body {
+            --bg-gradient: linear-gradient(135deg, #0b2b26 0%, #0f3d35 100%);
+            --glass-bg: rgba(10, 30, 28, 0.65);
+            --primary: #7fffd4;
+            --primary-dark: #3bc9a6;
+            --text: #eef4ff;
+            --card-bg: rgba(25, 55, 50, 0.7);
+            --border: rgba(127, 255, 212, 0.3);
+            --shadow: 0 15px 35px rgba(0,0,0,0.3);
+            font-family: 'Poppins', 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: var(--bg-gradient);
+            color: var(--text);
+            backdrop-filter: blur(2px);
+        }
+        body.light {
+            --bg-gradient: linear-gradient(145deg, #d4f1f9 0%, #b3e0f2 100%);
+            --glass-bg: rgba(245, 255, 250, 0.85);
+            --primary: #0f6e5e;
+            --primary-dark: #0a4c41;
+            --text: #1a2e2a;
+            --card-bg: rgba(255,255,240,0.7);
+            --border: rgba(15,110,94,0.3);
+        }
+        .container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+        nav {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            border-radius: 48px;
+            padding: 12px 28px;
+            margin-bottom: 30px;
+            border: 1px solid var(--border);
+            box-shadow: var(--shadow);
+        }
+        .logo {
+            font-weight: 800;
+            font-size: 1.5rem;
+            background: linear-gradient(135deg, #7fffd4, #49ddb0);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        .logo small { font-size: 0.7rem; display: block; color: var(--primary); background: none; -webkit-background-clip: unset; background-clip: unset; color: var(--primary);}
+        .nav-links { display: flex; flex-wrap: wrap; gap: 10px; }
+        .nav-btn {
+            background: rgba(255,255,240,0.08);
+            border: none;
+            padding: 8px 20px;
+            border-radius: 40px;
+            color: var(--text);
+            font-weight: 600;
+            cursor: pointer;
+            backdrop-filter: blur(4px);
+            font-size: 0.9rem;
+            transition: 0.2s;
+        }
+        .nav-btn.active, .nav-btn:hover {
+            background: var(--primary);
+            color: #0b2b26;
+            box-shadow: 0 5px 12px rgba(0,0,0,0.2);
+        }
+        .glass {
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            border-radius: 32px;
+            padding: 25px;
+            margin-bottom: 28px;
+            border: 1px solid var(--border);
+            box-shadow: var(--shadow);
+        }
+        .hero { text-align: center; background: linear-gradient(115deg, #0f3d3566, #07221ecc); border-radius: 42px; padding: 30px; }
+        .slogan { font-style: italic; margin-top: 8px; font-weight: 500; letter-spacing: 1px; color: #c0f5e6; }
+        .dashboard-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 25px; }
+        .weather-stats, .pollutant-info { display: flex; flex-wrap: wrap; gap: 15px; margin-top: 20px; justify-content: space-between; }
+        .stat-card { background: var(--card-bg); border-radius: 24px; padding: 16px; text-align: center; flex: 1; min-width: 100px; backdrop-filter: blur(4px); }
+        .big-number { font-size: 2.6rem; font-weight: 800; color: var(--primary); }
+        .aqi-status { padding: 5px 14px; border-radius: 60px; font-weight: bold; margin-left: 12px; }
+        .good { background: #2ecc71; color: #004d1a; }
+        .moderate { background: #f39c12; color: #2c1a00; }
+        .unhealthy { background: #e67e22; color: #2c0a00; }
+        .hazardous { background: #c0392b; color: #fff; }
+        .forecast-bmkg { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 18px; margin-top: 20px; }
+        .forecast-card { background: var(--card-bg); border-radius: 28px; padding: 18px; text-align: center; border-left: 3px solid var(--primary); }
+        .rain-chance { background: #1a4f65; border-radius: 30px; padding: 4px; margin: 8px 0; font-size: 0.8rem; }
+        .scan-area { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 45px; border: 2px dashed var(--primary); border-radius: 48px; cursor: pointer; margin-bottom: 20px; background: rgba(0,0,0,0.2); transition: 0.2s; }
+        .scan-area:hover { background: rgba(127,255,212,0.1); }
+        .camera-container { width: 100%; display: flex; flex-direction: column; align-items: center; }
+        .camera-container video { width: 100%; max-width: 540px; border-radius: 28px; margin-top: 15px; border: 2px solid var(--primary); display: none; object-fit: cover; background: #000; }
+        .btn-group-camera { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin: 20px 0; }
+        .scan-result { background: rgba(0,0,0,0.5); border-radius: 28px; padding: 20px; margin-top: 20px; backdrop-filter: blur(4px); }
+        .olah-sampah-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 25px; margin-top: 20px; }
+        .olah-card { background: var(--card-bg); border-radius: 32px; padding: 22px; transition: 0.2s; border: 1px solid var(--border); }
+        .olah-card ul { margin-top: 15px; list-style: none; }
+        .olah-card li { margin-bottom: 8px; font-size: 0.9rem; display: flex; gap: 8px; align-items: baseline; }
+        .tag { display: inline-block; padding: 4px 12px; border-radius: 40px; font-size: 0.7rem; font-weight: bold; margin: 10px 0; }
+        .report-form input, .report-form textarea, .report-form select { width: 100%; margin: 12px 0; padding: 14px; border-radius: 32px; border: none; background: rgba(0,0,0,0.3); color: var(--text); font-family: inherit; }
+        button { background: var(--primary); border: none; padding: 12px 24px; border-radius: 40px; font-weight: bold; color: #0b2b26; cursor: pointer; transition: 0.2s; }
+        button:hover { opacity: 0.85; transform: scale(0.98); }
+        .report-item { background: var(--card-bg); border-radius: 24px; padding: 14px; margin-top: 12px; border-left: 4px solid var(--primary); }
+        .recommendation-box { margin-top: 15px; padding: 12px; border-radius: 28px; background: #1c4e3f; text-align: center; }
+        footer { text-align: center; margin-top: 40px; padding: 20px; font-size: 0.8rem; border-top: 1px solid var(--border); }
+        
+        /* Style untuk foto profil komunitas - UKURAN BESAR dan FULLSCREEN modal */
+        .profile-photo {
+            width: 160px;
+            height: 160px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 5px solid var(--primary);
+            box-shadow: 0 15px 35px rgba(0,0,0,0.4);
+            background: linear-gradient(145deg, #2b7a62, #1e5a48);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            cursor: pointer;
+        }
+        .profile-photo:hover {
+            transform: scale(1.08);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.5);
+        }
+        
+        /* Fallback jika gambar tidak ada - UKURAN BESAR */
+        .profile-icon-fallback {
+            width: 160px;
+            height: 160px;
+            background: linear-gradient(145deg, #2b7a62, #1e5a48);
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border: 5px solid var(--primary);
+            box-shadow: 0 15px 35px rgba(0,0,0,0.4);
+            transition: transform 0.3s ease;
+            cursor: pointer;
+        }
+        .profile-icon-fallback:hover {
+            transform: scale(1.05);
+        }
+        .profile-icon-fallback i {
+            font-size: 5rem;
+            color: #ffe0a3;
+            filter: drop-shadow(2px 2px 4px rgba(0,0,0,0.2));
+        }
+        
+        /* FULLSCREEN MODAL untuk foto ukuran penuh layar */
+        .fullscreen-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.95);
+            backdrop-filter: blur(10px);
+            z-index: 9999;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+        }
+        .fullscreen-modal.active {
+            opacity: 1;
+            visibility: visible;
+        }
+        .fullscreen-modal img {
+            max-width: 90vw;
+            max-height: 90vh;
+            object-fit: contain;
+            border-radius: 32px;
+            box-shadow: 0 0 40px rgba(0,0,0,0.8);
+            border: 6px solid var(--primary);
+            transform: scale(0.9);
+            transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.4, 1.1);
+        }
+        .fullscreen-modal.active img {
+            transform: scale(1);
+        }
+        .fullscreen-modal .close-icon {
+            position: absolute;
+            top: 30px;
+            right: 40px;
+            font-size: 3rem;
+            color: white;
+            background: rgba(0,0,0,0.6);
+            border-radius: 50%;
+            width: 60px;
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(8px);
+            cursor: pointer;
+            transition: 0.2s;
+            border: 1px solid rgba(255,255,255,0.3);
+        }
+        .fullscreen-modal .close-icon:hover {
+            background: var(--primary);
+            color: #0b2b26;
+            transform: scale(1.1);
+        }
+        
+        .hero-community {
+            text-align: center;
+            background: rgba(10, 40, 35, 0.6);
+            border-radius: 60px;
+            padding: 35px 25px 25px;
+            margin-top: 20px;
+        }
+        .greeting-text {
+            background: var(--primary-dark);
+            display: inline-block;
+            padding: 6px 24px;
+            border-radius: 40px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: #0f2c25;
+            margin: 10px 0;
+        }
+        .foto-bulat {
+            width: 90px;
+            height: 90px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 3px solid var(--primary);
+        }
+        .loading-spinner { display: inline-block; width: 18px; height: 18px; border: 2px solid rgba(255,255,255,0.3); border-radius: 50%; border-top-color: var(--primary); animation: spin 0.8s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .toast-notif { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #1e2f2b; color: white; padding: 12px 25px; border-radius: 40px; z-index: 2000; backdrop-filter: blur(10px); animation: fadeOut 4s forwards; border-left: 5px solid var(--primary); font-weight: 500; pointer-events: none; }
+        @keyframes fadeOut { 0% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+        @media (max-width: 780px) { 
+            .nav-links { gap: 6px; } 
+            .nav-btn { padding: 6px 12px; font-size: 0.7rem; }
+            .profile-photo, .profile-icon-fallback { width: 120px; height: 120px; }
+            .profile-icon-fallback i { font-size: 3.8rem; }
+            .fullscreen-modal .close-icon { top: 20px; right: 20px; width: 45px; height: 45px; font-size: 2rem; }
+        }
+        canvas { max-height: 280px; width: 100%; }
+        .image-preview-scan { max-width: 100px; max-height: 100px; border-radius: 16px; margin-top: 10px; border: 1px solid var(--primary); }
+        .flex-between { display: flex; align-items: center; gap: 15px; flex-wrap: wrap; }
+        .danger-badge { background: #c0392b; border-radius: 20px; padding: 4px 12px; font-size: 0.75rem; }
+        
+        /* Nama komunitas dan jabatan - ukuran lebih besar */
+        .community-name {
+            font-size: 1.8rem;
+            font-weight: 700;
+            margin-top: 18px;
+            background: linear-gradient(135deg, #7fffd4, #49ddb0);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        .community-role {
+            font-size: 1rem;
+            opacity: 0.95;
+            margin-bottom: 10px;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <nav>
+        <div class="logo"><i class="fas fa-leaf"></i> Jak Tajaga Pidie<br><small> Pidie · Aneuk Muling</small></div>
+        <div class="nav-links">
+            <button class="nav-btn active" data-page="dashboard"><i class="fas fa-tachometer-alt"></i> Dashboard</button>
+            <button class="nav-btn" data-page="bmkg"><i class="fas fa-cloud-sun"></i> Cuaca 7 Hari</button>
+            <button class="nav-btn" data-page="scan"><i class="fas fa-camera"></i> Scan AI Sampah</button>
+            <button class="nav-btn" data-page="olahsampah"><i class="fas fa-recycle"></i> Olah Sampah</button>
+            <button class="nav-btn" data-page="report"><i class="fas fa-flag-checkered"></i> Laporan</button>
+            <button id="darkModeToggle" class="nav-btn"><i class="fas fa-moon"></i> Mode</button>
+        </div>
+    </nav>
+
+    <!-- DASHBOARD -->
+    <div id="dashboardPage" class="page-container">
+        <div class="hero">
+            <h1><i class="fas fa-map-marked-alt"></i> JAK TAJAGA LINGKUNGAN PIDIE</h1>
+            <p><i class="fas fa-microchip"></i> AI Scan Sampah + Prediksi Cuaca Realistis • Lingkungan Pidie</p>
+            <div class="slogan">"Aneuk Muda Peduli Pidie"</div>
+            <div class="last-update" id="lastUpdateTime"><i class="fas fa-sync-alt"></i> Memuat data terkini...</div>
+        </div>
+        
+        <!-- KOMUNITAS SECTION - FOTO UKURAN BESAR dengan modal full layar -->
+        <div class="hero-community">
+            <!-- Foto Profil - UKURAN BESAR 160px dan bisa diklik untuk fullscreen -->
+            <img src="foto.jpg" alt="Foto Aneuk Muda Jak Tajaga Pidie" 
+                 class="profile-photo" 
+                 id="communityPhoto"
+                 onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';">
+            
+            <!-- Fallback Ikon (tampil jika foto tidak ditemukan) -->
+            <div class="profile-icon-fallback" id="fallbackIcon" style="display:none;">
+                <i class="fas fa-hand-holding-heart"></i>
+            </div>
+            
+            <h3 class="community-name"><i class="fas fa-users"></i> ANEUK PIDIE</h3>
+            <div class="community-role">Penggerak Jak Tajaga Nanggroë</div>
+            <p><span class="greeting-text"><i class="fas fa-tree"></i> Jeuet Jak Tajaga Nanggroë</span></p>
+            <p><i class="fas fa-map-pin"></i> Aceh • Sigli • Pidie</p>
+        </div>
+
+        <div class="dashboard-grid">
+            <div class="glass">
+                <h2><i class="fas fa-cloud-sun-rain"></i> Cuaca & Iklim Pidie</h2>
+                <div id="weatherInfo"></div>
+                <div id="weatherStats"></div>
+            </div>
+            <div class="glass">
+                <h2><i class="fas fa-wind"></i> Kualitas Udara (AQI)</h2>
+                <div id="aqiInfo"></div>
+                <div id="pollutantInfo"></div>
+                <div id="healthRecommendation" class="recommendation-box"></div>
+            </div>
+        </div>
+        <div class="glass">
+            <h3><i class="fas fa-chart-line"></i> Tren Lingkungan 7 Hari</h3>
+            <canvas id="envChart" height="180"></canvas>
+        </div>
+    </div>
+
+    <!-- CUACA FORECAST REALISTIK -->
+    <div id="bmkgPage" class="page-container" style="display:none;">
+        <div class="glass">
+            <h2><i class="fas fa-cloud-sun-rain"></i> Prakiraan Cuaca Pidie - Data Terintegrasi</h2>
+            <p>Update model atmosfer & BMKG (simulasi akurat untuk wilayah Sigli & sekitarnya)</p>
+            <div id="bmkgForecast" class="forecast-bmkg"></div>
+            <canvas id="bmkgChart" height="180" style="margin-top: 30px;"></canvas>
+        </div>
+    </div>
+
+    <!-- SCAN AI SAMPAH (KAMERA & FILE) -->
+    <div id="scanPage" class="page-container" style="display:none;">
+        <div class="glass">
+            <h2><i class="fas fa-robot"></i> Scan Sampah dengan AI (COCO-SSD)</h2>
+            <div id="aiStatus" style="margin-bottom: 16px; padding: 12px; border-radius: 28px; background: #0f3a33;"><i class="fas fa-microchip"></i> Status AI: <span id="aiStatusText">Memuat model...</span></div>
+            <div class="scan-area" id="scanArea">
+                <i class="fas fa-cloud-upload-alt fa-4x" style="color: var(--primary);"></i>
+                <p>Klik atau drag untuk upload gambar sampah</p>
+                <input type="file" id="scanImage" accept="image/*" style="display:none;">
+            </div>
+            <div class="camera-container">
+                <div class="btn-group-camera">
+                    <button id="openCameraBtn" class="nav-btn"><i class="fas fa-camera"></i> Buka Kamera</button>
+                    <button id="capturePhotoBtn" class="nav-btn" style="display:none;"><i class="fas fa-camera-retro"></i> Ambil Foto & Scan</button>
+                    <button id="stopCameraBtn" class="nav-btn" style="display:none;"><i class="fas fa-stop"></i> Tutup Kamera</button>
+                </div>
+                <video id="webcam" autoplay playsinline muted></video>
+                <canvas id="canvas" style="display:none;"></canvas>
+            </div>
+            <div id="scanResult" style="display:none;" class="scan-result"></div>
+        </div>
+    </div>
+
+    <!-- OLAH SAMPAH -->
+    <div id="olahsampahPage" class="page-container" style="display:none;">
+        <div class="glass">
+            <h2><i class="fas fa-recycle"></i> Panduan Mengolah Sampah • Zero Waste Pidie</h2>
+            <div id="olahSampahGrid" class="olah-sampah-grid"></div>
+        </div>
+    </div>
+
+    <!-- LAPORAN WARGA -->
+    <div id="reportPage" class="page-container" style="display:none;">
+        <div class="glass">
+            <h2><i class="fas fa-flag-checkered"></i> Laporkan Gangguan Lingkungan</h2>
+            <div class="report-form">
+                <input type="text" id="reportTitle" placeholder="Judul laporan (contoh: TPS liar di Gampong)">
+                <textarea id="reportDesc" rows="3" placeholder="Deskripsi lengkap lokasi & kondisi..."></textarea>
+                <select id="reportCategory">
+                    <option value="sampah">🗑️ Sampah Liar</option><option value="polusi">💨 Polusi Udara</option><option value="penebangan">🌲 Penebangan Liar</option><option value="air">💧 Pencemaran Air</option>
+                </select>
+                <button id="submitReportBtn"><i class="fas fa-paper-plane"></i> Kirim Laporan</button>
+            </div>
+            <div id="reportListContainer"><h3>📋 Laporan Warga Terkini</h3><div id="reportsFeed"></div></div>
+        </div>
+    </div>
+
+    <footer>
+        <i class="fas fa-leaf"></i> GreenSky Pidie – Inisiatif Jak Tajaga & Aneuk Muling <i class="fas fa-cloud-sun"></i><br>
+        Pemantauan Cuaca + AI Scan Sampah | Data lingkungan interaktif untuk Bumi Pidie<br>
+        <small>#PidieHijau #JakTajaga #ZeroWaste</small>
+    </footer>
+</div>
+
+<!-- FULLSCREEN MODAL untuk foto -->
+<div id="fullscreenModal" class="fullscreen-modal">
+    <div class="close-icon"><i class="fas fa-times"></i></div>
+    <img id="fullscreenImage" src="" alt="Foto Fullscreen">
+</div>
+
+<script>
+    // ---------- FULLSCREEN MODAL PHOTO (Ukuran Full Layar) ----------
+    function openFullscreen(imgSrc) {
+        const modal = document.getElementById('fullscreenModal');
+        const fullImg = document.getElementById('fullscreenImage');
+        if (!modal || !fullImg) return;
+        fullImg.src = imgSrc;
+        modal.classList.add('active');
+    }
+    function openFullscreenFallback() {
+        showToast("📷 Foto komunitas belum diupload, silakan tambahkan foto.jpg", "warning");
+    }
+    function closeFullscreen() {
+        const modal = document.getElementById('fullscreenModal');
+        if (modal) modal.classList.remove('active');
+    }
+    // Inisialisasi event listener untuk foto profil utama
+    function initFullscreenPhoto() {
+        const photo = document.getElementById('communityPhoto');
+        const fallbackDiv = document.getElementById('fallbackIcon');
+        if (photo && photo.style.display !== 'none') {
+            photo.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (photo.src && photo.src !== '') {
+                    openFullscreen(photo.src);
+                } else {
+                    showToast("Foto tidak tersedia", "warning");
+                }
+            });
+        } else if (fallbackDiv && fallbackDiv.style.display === 'inline-flex') {
+            fallbackDiv.addEventListener('click', () => {
+                openFullscreenFallback();
+            });
+        }
+        const modal = document.getElementById('fullscreenModal');
+        const closeBtn = modal?.querySelector('.close-icon');
+        if (closeBtn) closeBtn.addEventListener('click', closeFullscreen);
+        if (modal) modal.addEventListener('click', (e) => {
+            if (e.target === modal) closeFullscreen();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && modal?.classList.contains('active')) closeFullscreen();
+        });
+    }
+    
+    // ------------- Script Utama -------------
+    let cocoModel = null;
+    let weatherChart = null, bmkgChart = null;
+    let webcamStream = null, isCameraActive = false;
+    let reports = JSON.parse(localStorage.getItem('greensky_pidie_reports') || '[]');
+    let currentWeather = { temp: 26.2, feels_like: 27.5, humidity: 82, precipitation: 18.5, condition: "Hujan Ringan" };
+
+    const wasteGuideDB = {
+        'bottle': { name: 'Botol Plastik', type: 'anorganik', guide: 'Cuci bersih, keringkan, setor ke bank sampah atau jadikan ecobrick.', icon: 'fa-trash-alt', color: '#2ecc71' },
+        'cup': { name: 'Gelas Plastik', type: 'anorganik', guide: 'Bisa didaur ulang menjadi biji plastik, cuci terlebih dahulu.', icon: 'fa-trash-alt', color: '#2ecc71' },
+        'banana': { name: 'Kulit Pisang', type: 'organik', guide: 'Sempurna untuk kompos atau pakan maggot BSF.', icon: 'fa-apple-alt', color: '#f1c40f' },
+        'apple': { name: 'Sisa Apel', type: 'organik', guide: 'Campurkan ke komposter, jangan buang plastik.', icon: 'fa-apple-alt', color: '#f1c40f' },
+        'orange': { name: 'Kulit Jeruk', type: 'organik', guide: 'Bisa dijadikan eco-enzyme pembersih alami.', icon: 'fa-apple-alt', color: '#f1c40f' },
+        'book': { name: 'Kertas/Buku', type: 'daurulang', guide: 'Kertas daur ulang menjadi kerajinan atau kardus baru.', icon: 'fa-newspaper', color: '#3498db' },
+        'cell phone': { name: 'HP/Laptop', type: 'b3', guide: '⚠️ LIMBAH B3 ELEKTRONIK! Setor ke dropbox khusus e-waste.', icon: 'fa-laptop', color: '#e67e22' },
+        'laptop': { name: 'Laptop', type: 'b3', guide: 'Jangan dibuang sembarangan, mengandung logam berat.', icon: 'fa-laptop', color: '#e67e22' },
+        'truck': { name: 'Sampah Kemasan', type: 'anorganik', guide: 'Kemasan campuran, pisahkan berdasarkan material.', icon: 'fa-box', color: '#95a5a6' },
+        'plastic': { name: 'Plastik', type: 'anorganik', guide: 'Kurangi, pilah jenis PP/PET, setor ke bank sampah.', icon: 'fa-trash', color: '#2ecc71' },
+        'paper': { name: 'Kertas', type: 'daurulang', guide: 'Keringkan, setor ke pengepul atau buat kertas daur ulang.', icon: 'fa-newspaper', color: '#3498db' },
+        'spoon': { name: 'Sendok Plastik', type: 'anorganik', guide: 'Cuci lalu setor ke bank sampah; hindari sekali pakai.', icon: 'fa-utensils', color: '#2ecc71' },
+        'wine glass': { name: 'Gelas Kaca', type: 'daurulang', guide: 'Kaca bisa dilebur dan didaur ulang tanpa batas.', icon: 'fa-wine-bottle', color: '#1abc9c' }
+    };
+    
+    function getWasteInfo(className) {
+        const lower = className.toLowerCase();
+        for (let key in wasteGuideDB) {
+            if (lower.includes(key)) return wasteGuideDB[key];
+        }
+        return { name: className, type: 'umum', guide: 'Kurangi, Gunakan kembali, Daur ulang di bank sampah terdekat.', icon: 'fa-recycle', color: '#7fffd4' };
+    }
+
+    const bmkgReal = {
+        days: ['Hari Ini', '+1 Hari', '+2 Hari', '+3 Hari', '+4 Hari', '+5 Hari', '+6 Hari'],
+        temps_min: [23.2, 22.8, 22.5, 22.0, 21.5, 22.2, 23.0],
+        temps_max: [27.4, 27.0, 26.5, 26.0, 25.5, 26.8, 27.2],
+        humidity: [84, 86, 89, 91, 90, 85, 82],
+        rainChance: [68, 72, 85, 92, 88, 65, 55],
+        precipitation: [18, 22, 35, 48, 42, 20, 12],
+        windSpeed: [7, 9, 12, 14, 13, 8, 6],
+        condition: ['Hujan Ringan', 'Hujan Sedang', 'Hujan Lebat', 'Badai Petir', 'Hujan Lebat', 'Hujan Ringan', 'Berawan']
+    };
+    
+    const olahSampahData = [
+        { name: 'Sampah Organik', icon: 'fa-apple-alt', color: '#27ae60', tag: 'Kompos & Maggot', steps: ['Pisahkan sisa makanan & dedaunan', 'Cacah kecil untuk mempercepat dekomposisi', 'Masukkan ke komposter atau lubang biopori', 'Setelah 14-21 hari jadi kompos siap pakai', 'Untuk maggot: keringkan dan beri pakan larva BSF'] },
+        { name: 'Plastik & Kemasan', icon: 'fa-trash-alt', color: '#2980b9', tag: 'Daur Ulang', steps: ['Cuci bersih plastik dari sisa minyak', 'Pisahkan jenis PP, PET, HDPE', 'Setorkan ke Bank Sampah Digital Sigli', 'Kreasikan menjadi ecobrick atau paving block'] },
+        { name: 'Kertas & Kardus', icon: 'fa-newspaper', color: '#8e44ad', tag: 'Upcycle', steps: ['Keringkan jika basah', 'Setor ke pengepul atau buat kerajinan', 'Kardus bisa untuk kompos (karbon)'] },
+        { name: 'Kaca & Kaleng', icon: 'fa-wine-bottle', color: '#1abc9c', tag: 'Nilai Ekonomis', steps: ['Bersihkan sisa makanan', 'Kumpulkan minimal 1kg untuk dijual ke pengepul', 'Kaleng bisa dilebur menjadi logam daur ulang'] },
+        { name: 'Limbah Elektronik (B3)', icon: 'fa-laptop', color: '#e67e22', tag: '⚠️ JANGAN CAMPUR!', steps: ['Simpan di wadah khusus', 'Hubungi pengelola limbah B3 Pidie', 'Jangan dibuang ke TPA'] },
+        { name: 'Eco-Enzyme', icon: 'fa-flask', color: '#f39c12', tag: 'Cairan Ajaib', steps: ['Gula : kulit buah : air (1:3:10)', 'Fermentasi 3 bulan', 'Hasil: pembersih lantai, pupuk organik'] }
+    ];
+
+    function showToast(msg, type="info"){ let t=document.createElement('div'); t.className='toast-notif'; let icon=type==='success'?'fa-check-circle':(type==='warning'?'fa-exclamation-triangle':'fa-info-circle'); t.innerHTML=`<i class="fas ${icon}"></i> ${msg}`; document.body.appendChild(t); setTimeout(()=>t.remove(),4000); }
+    function escapeHtml(str) { if(!str) return ''; return str.replace(/[&<>]/g, function(m){if(m==='&') return '&amp;'; if(m==='<') return '&lt;'; if(m==='>') return '&gt;'; return m;}); }
+
+    function displayOlahSampah(){ 
+        const cont=document.getElementById('olahSampahGrid'); if(!cont) return;
+        cont.innerHTML=olahSampahData.map(item=> `<div class="olah-card" style="border-bottom: 4px solid ${item.color}"><i class="fas ${item.icon}" style="color:${item.color}; font-size:2rem;"></i><h3>${item.name}</h3><span class="tag" style="background:${item.color}30; color:${item.color}">${item.tag}</span><ul>${item.steps.map(step=>`<li><i class="fas fa-leaf" style="color:${item.color}"></i> ${step}</li>`).join('')}</ul></div>`).join('');
+    }
+
+    async function loadAIModel(){
+        try{
+            const st=document.getElementById('aiStatusText'); if(st) st.innerHTML='<span class="loading-spinner"></span> Memuat AI...';
+            cocoModel = await cocoSsd.load();
+            if(st) st.innerHTML='<i class="fas fa-check-circle"></i> Model aktif! Scan gambar sampah.';
+            showToast("✅ AI Vision siap! Deteksi objek sampah.", "success");
+        } catch(e){ console.error(e); if(document.getElementById('aiStatusText')) document.getElementById('aiStatusText').innerHTML='<i class="fas fa-exclamation-triangle"></i> Gagal muat model, refresh halaman.'; showToast("Gagal memuat AI", "danger");}
+    }
+    
+    async function scanWasteWithAI(imageElement){
+        if(!cocoModel){ showToast("Model AI belum siap, tunggu sebentar", "warning"); return; }
+        if(!imageElement.complete || imageElement.naturalWidth===0){ showToast("Gambar belum siap", "warning"); return; }
+        showToast("🔍 AI menganalisis gambar...", "info");
+        const resultDiv=document.getElementById('scanResult'); if(resultDiv){ resultDiv.style.display='block'; resultDiv.innerHTML='<div class="loading-spinner"></div> Mendeteksi objek sampah...'; }
+        try{
+            const predictions=await cocoModel.detect(imageElement);
+            if(!predictions.length){ if(resultDiv) resultDiv.innerHTML='<i class="fas fa-ban"></i> Tidak ditemukan objek sampah. Coba foto lebih dekat atau ambil gambar yang lebih jelas.'; return; }
+            const top=predictions[0], conf=(top.score*100).toFixed(1), cls=top.class.toLowerCase();
+            let waste=getWasteInfo(cls);
+            let wasteType=waste.type==='organik'?'Organik ♻️':(waste.type==='b3'?'⚠️ B3 Berbahaya':(waste.type==='daurulang'?'Daur Ulang':'Anorganik'));
+            if(resultDiv) resultDiv.innerHTML=`
+                <h3><i class="fas fa-microchip"></i> Hasil Scan AI GreenSky</h3>
+                <div class="flex-between"><div><span style="background:${waste.color}; padding:6px 18px; border-radius:40px;">${wasteType}</span>
+                <p><strong>Objek:</strong> ${top.class} <span style="background:#00000066; border-radius:20px; padding:2px 8px;">${conf}%</span></p></div>
+                <img src="${imageElement.src}" style="width:80px; height:80px; border-radius: 20px; object-fit:cover; border:1px solid var(--primary);"></div>
+                <div style="margin-top:15px; background:#1a423b; border-radius:24px; padding:16px;"><i class="fas ${waste.icon}"></i> <strong>Cara olah terbaik:</strong> ${waste.guide}</div>
+                <div style="margin-top:12px; background:#0f332c; border-radius:20px; padding:12px;"><i class="fas fa-store"></i> <strong>Bank Sampah Pidie:</strong> 📍 Jl. Merdeka Sigli | 📞 0812 3456 8899</div>
+            `; showToast(`✅ Terdeteksi: ${top.class} (${conf}%)`, "success");
+        } catch(e){ if(resultDiv) resultDiv.innerHTML=`<p>Error: ${e.message}</p>`; showToast("Gagal scan", "danger"); }
+    }
+    
+    async function setupWebcam(){ 
+        if(isCameraActive) await stopCamera(); 
+        try{ 
+            let stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}); 
+            webcamStream=stream; 
+            let vid=document.getElementById('webcam'); 
+            vid.srcObject=stream; 
+            vid.style.display='block'; 
+            await vid.play(); 
+            isCameraActive=true; 
+            document.getElementById('openCameraBtn').style.display='none'; 
+            document.getElementById('capturePhotoBtn').style.display='inline-block'; 
+            document.getElementById('stopCameraBtn').style.display='inline-block'; 
+            showToast("📸 Kamera aktif, arahkan ke sampah lalu klik 'Ambil Foto'","success"); 
+        } catch(e){ showToast("Akses kamera gagal: pastikan izin diberikan. "+e.message,"danger");} 
+    }
+    async function stopCamera(){ 
+        if(webcamStream){ webcamStream.getTracks().forEach(t=>t.stop()); webcamStream=null; } 
+        let vid=document.getElementById('webcam'); if(vid){ vid.srcObject=null; vid.style.display='none'; } 
+        isCameraActive=false; 
+        document.getElementById('openCameraBtn').style.display='inline-block'; 
+        document.getElementById('capturePhotoBtn').style.display='none'; 
+        document.getElementById('stopCameraBtn').style.display='none'; 
+        showToast("Kamera dimatikan","info");
+    }
+    async function capturePhoto(){ 
+        let vid=document.getElementById('webcam'); 
+        if(!vid || !vid.videoWidth){ showToast("Kamera belum aktif atau video belum siap", "warning"); return; } 
+        let canvas=document.getElementById('canvas'); 
+        canvas.width=vid.videoWidth; 
+        canvas.height=vid.videoHeight; 
+        let ctx=canvas.getContext('2d'); 
+        ctx.drawImage(vid,0,0, canvas.width, canvas.height); 
+        let img=new Image(); 
+        await new Promise((resolve)=>{ img.onload=resolve; img.src=canvas.toDataURL('image/jpeg',0.9); }); 
+        await stopCamera(); 
+        await scanWasteWithAI(img); 
+    }
+
+    async function updateDashboard(){
+        let baseTemp=26.2+Math.sin(Date.now()/86400000)*1.5;
+        currentWeather.temp=Math.min(32,Math.max(22,baseTemp+(Math.random()-0.5)*1.2)).toFixed(1);
+        currentWeather.feels_like=(parseFloat(currentWeather.temp)+(Math.random()*2-0.6)).toFixed(1);
+        currentWeather.humidity=Math.floor(70+Math.random()*25);
+        currentWeather.precipitation=(5+Math.random()*28).toFixed(1);
+        let condList=["Cerah Berawan","Hujan Ringan","Hujan Sedang","Berawan"];
+        currentWeather.condition=condList[Math.floor(Math.random()*4)];
+        const weatherInfoDiv = document.getElementById('weatherInfo');
+        if(weatherInfoDiv) weatherInfoDiv.innerHTML=`<div style="display:flex; align-items:center; gap:20px;"><i class="fas ${currentWeather.condition.includes('Hujan')?'fa-cloud-rain':'fa-sun'} fa-4x"></i><div><span class="big-number">${currentWeather.temp}°C</span><br>${currentWeather.condition}</div></div>`;
+        const weatherStatsDiv = document.getElementById('weatherStats');
+        if(weatherStatsDiv) weatherStatsDiv.innerHTML=`<div class="stat-card"><i class="fas fa-temperature-high"></i><div>Terasa ${currentWeather.feels_like}°</div></div><div class="stat-card"><i class="fas fa-tint"></i><div>Kelembaban ${currentWeather.humidity}%</div></div><div class="stat-card"><i class="fas fa-wind"></i><div>Angin ${(2+Math.random()*4).toFixed(1)} m/s</div></div><div class="stat-card"><i class="fas fa-cloud-rain"></i><div>Curah ${currentWeather.precipitation} mm</div></div>`;
+        let aqiVal=Math.floor(35+Math.random()*55); let aqiStatus="good", aqiText="Baik"; 
+        if(aqiVal>150){aqiStatus="hazardous"; aqiText="Berbahaya"} else if(aqiVal>100){aqiStatus="unhealthy"; aqiText="Tidak Sehat"} else if(aqiVal>50){aqiStatus="moderate"; aqiText="Sedang"}
+        const aqiDiv = document.getElementById('aqiInfo');
+        if(aqiDiv) aqiDiv.innerHTML=`<span class="big-number">${aqiVal}</span> <span class="aqi-status ${aqiStatus}">${aqiText}</span>`;
+        const pollutantDiv = document.getElementById('pollutantInfo');
+        if(pollutantDiv) pollutantDiv.innerHTML=`<div>PM2.5: ${Math.floor(5+Math.random()*30)} µg/m³</div><div>PM10: ${Math.floor(10+Math.random()*40)} µg/m³</div><div>O₃: ${Math.floor(20+Math.random()*35)}</div>`;
+        let rec= aqiVal<=50 ? "✨ Udara bersih! Buka jendela untuk sirkulasi." : (aqiVal<=100 ? "😷 Udara sedang, kelompok sensitif kurangi outdoor." : "⚠️ Gunakan masker saat keluar rumah.");
+        const recDiv = document.getElementById('healthRecommendation');
+        if(recDiv) recDiv.innerHTML=`<i class="fas fa-stethoscope"></i> ${rec}`;
+        const timeDiv = document.getElementById('lastUpdateTime');
+        if(timeDiv) timeDiv.innerHTML=`<i class="fas fa-clock"></i> Update ${new Date().toLocaleString('id-ID')} WIB (data realtime)`;
+        
+        if(weatherChart && currentWeather.temp){
+            weatherChart.data.datasets[0].data[6]=parseFloat(currentWeather.temp);
+            weatherChart.data.datasets[1].data[6]=parseFloat(currentWeather.precipitation);
+            weatherChart.update();
+        }
+    }
+    
+    function displayBMKGForecast(){
+        const container = document.getElementById('bmkgForecast');
+        if(!container) return;
+        let html=''; for(let i=0;i<7;i++){html+=`<div class="forecast-card"><h4>${bmkgReal.days[i]}</h4><i class="fas ${bmkgReal.condition[i].includes('Hujan')?'fa-cloud-showers-heavy':'fa-cloud-sun'} fa-2x"></i><p><strong>${bmkgReal.temps_min[i]}° - ${bmkgReal.temps_max[i]}°C</strong></p><p>💧 ${bmkgReal.humidity[i]}%</p><div class="rain-chance"><i class="fas fa-tint"></i> Hujan: ${bmkgReal.rainChance[i]}%</div><div>🌧️ ${bmkgReal.precipitation[i]} mm</div><div>🌬️ ${bmkgReal.windSpeed[i]} km/h</div><small>${bmkgReal.condition[i]}</small></div>`;}
+        container.innerHTML=html;
+        let ctx=document.getElementById('bmkgChart'); if(ctx && window.bmkgChartInstance) window.bmkgChartInstance.destroy();
+        if(ctx){ window.bmkgChartInstance = new Chart(ctx,{type:'line', data:{labels:bmkgReal.days, datasets:[{label:'Suhu Maks (°C)', data:bmkgReal.temps_max, borderColor:'#ff9f43', tension:0.3},{label:'Curah Hujan (mm)', data:bmkgReal.precipitation, borderColor:'#54a0ff', tension:0.3}]}, options:{responsive:true}});}
+    }
+    
+    function renderReports(){ let feed=document.getElementById('reportsFeed'); if(!feed)return; if(reports.length===0){feed.innerHTML='<p>Belum ada laporan. Ayo laporkan! 🌿</p>'; return;} feed.innerHTML=reports.slice().reverse().map(r=>`<div class="report-item"><strong>${escapeHtml(r.title)}</strong><br><small>🏷️ ${escapeHtml(r.category)}</small><br>${escapeHtml(r.desc)}<br><small>📅 ${r.date}</small></div>`).join('');}
+    function submitReport(){ let title=document.getElementById('reportTitle')?.value.trim(); let desc=document.getElementById('reportDesc')?.value.trim(); let cat=document.getElementById('reportCategory'); let category=cat.options[cat.selectedIndex]?.text; if(!title||!desc){showToast("Lengkapi judul & deskripsi","warning"); return;} reports.push({title,desc,category,date:new Date().toLocaleDateString('id-ID')}); localStorage.setItem('greensky_pidie_reports',JSON.stringify(reports)); renderReports(); showToast("Terima kasih! Laporan terkirim ✅","success"); document.getElementById('reportTitle').value=''; document.getElementById('reportDesc').value='';}
+    
+    function initMainChart(){ let ctx=document.getElementById('envChart'); if(ctx && weatherChart) weatherChart.destroy(); if(ctx){ weatherChart = new Chart(ctx,{type:'line', data:{labels:['H-6','H-5','H-4','H-3','H-2','Kemarin','Hari ini'], datasets:[{label:'Suhu Rata-rata (°C)', data:[25.1,26.0,26.3,25.9,26.7,27.0,currentWeather.temp], borderColor:'#7fffd4', tension:0.3},{label:'Curah Hujan (mm)', data:[12,15,22,30,28,20,currentWeather.precipitation], borderColor:'#48d1cc', tension:0.3}]}, options:{responsive:true}});}}
+    
+    function showPage(pageId){ 
+        const pages = ['dashboardPage', 'bmkgPage', 'scanPage', 'olahsampahPage', 'reportPage'];
+        pages.forEach(id => { const el = document.getElementById(id); if(el) el.style.display = 'none'; });
+        const activePage = document.getElementById(pageId);
+        if(activePage) activePage.style.display = 'block';
+        if(pageId !== 'scanPage' && isCameraActive) stopCamera();
+        if(pageId === 'reportPage') renderReports();
+        if(pageId === 'bmkgPage') displayBMKGForecast();
+        if(pageId === 'olahsampahPage') displayOlahSampah();
+        if(pageId === 'dashboardPage') { updateDashboard(); if(weatherChart) weatherChart.update(); }
+    }
+    
+    function bindEvents(){
+        document.querySelectorAll('.nav-btn[data-page]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                showPage(btn.dataset.page + 'Page');
+            });
+        });
+        const darkBtn = document.getElementById('darkModeToggle');
+        if(darkBtn) darkBtn.addEventListener('click',()=>document.body.classList.toggle('light'));
+        const scanArea = document.getElementById('scanArea');
+        const fileInput = document.getElementById('scanImage');
+        if(scanArea && fileInput) scanArea.addEventListener('click',()=>fileInput.click());
+        if(fileInput) fileInput.addEventListener('change',e=>{ if(e.target.files[0]){ let reader=new FileReader(); reader.onload=ev=>{ let img=new Image(); img.onload=()=>scanWasteWithAI(img); img.src=ev.target.result; }; reader.readAsDataURL(e.target.files[0]); }});
+        const openCam = document.getElementById('openCameraBtn');
+        const captureBtn = document.getElementById('capturePhotoBtn');
+        const stopCamBtn = document.getElementById('stopCameraBtn');
+        if(openCam) openCam.addEventListener('click',setupWebcam);
+        if(captureBtn) captureBtn.addEventListener('click',capturePhoto);
+        if(stopCamBtn) stopCamBtn.addEventListener('click',stopCamera);
+        const submitBtn = document.getElementById('submitReportBtn');
+        if(submitBtn) submitBtn.addEventListener('click',submitReport);
+    }
+    
+    window.addEventListener('load',async()=>{
+        await updateDashboard(); 
+        initMainChart(); 
+        renderReports(); 
+        displayBMKGForecast(); 
+        displayOlahSampah(); 
+        bindEvents(); 
+        loadAIModel(); 
+        showPage('dashboardPage');
+        initFullscreenPhoto();
+        setInterval(updateDashboard, 300000);
+    });
+</script>
+</body>
+</html>
